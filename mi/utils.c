@@ -12,10 +12,16 @@
 void prinerr(const char *__format){ fprintf(stderr, "%s", __format); }
 void printr(const char *__format, int times){
     if (__format == NULL ){ prinerr("printr,but print what?"); return; }
+    else if (times <= 0){ prinerr("printr,but print 0 times?"); return; }
+    size_t len = sizeof(*__format);
+    char *str = malloc(len * (size_t) times + 1);
+    if (!str) return;
+    char *p = str;
     for (int i = 0; i < times; i++){
-        printf("%s", __format);
-    }
-    printf("\n");
+        memcpy(p, __format, len);
+        p += len;
+    }*p = '\0';
+    puts(str); free(str);
 }
 
 // file&data
