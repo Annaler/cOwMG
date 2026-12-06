@@ -3,17 +3,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdbool.h>
 #include "mi/utils.h"
 #include "mi/menu.h"
 
+
 //man!
-int main(){
+int main(void){
     //load data from data.json
     //empty? create it
     const char *path = "data.json";
 
-    if (exist_file(path) == 404){ prinerr("exist_file failed."); return 1; }
+    if (exist_file(path) != 0) return 1; 
 
     char *json = read_file(path);
     if (!json){ perror("read_file failed."); return 1; }
@@ -21,10 +21,9 @@ int main(){
     accList accounts = load_data(json);
     free(json);
 
-    while (true){
+    while (1){
         //mainMenu
         char input[10];//10应该够...吧
-        //bool quit = false;
         printr("=", 44);
         printf("c · Oh where Money Go?\n");
         printr("=", 44);

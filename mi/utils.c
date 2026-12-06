@@ -7,6 +7,8 @@
 #include <time.h>
 #include "utils.h"
 
+#define getItem(obj, key) cJSON_GetObjectItemCaseSensitive((obj), (key))
+#define isleap(year) ( (year) % 400 == 0 || ((year) % 4 == 0 && (year) % 100 != 0) )
 
 // IO
 void prinerr(const char *__format){ fprintf(stderr, "%s", __format); }
@@ -32,13 +34,14 @@ int exist_file(const char *path){
         long len = ftell(file);
         fclose(file);
         if (len > 0) return 0;
+        else if (len < 0){ perror("Failed to get file size"); return -1; }
     }
 
     file = fopen(path, "w");
-    if (!file) return 404;
+    if (!file){ perror("Failed to create file"); return 404; }
     fputs("[]", file);
     fclose(file);
-    return 1;
+    return 0;
 }
 
 char *read_file(const char *path){
@@ -67,11 +70,8 @@ accList load_data(const char *str){
     cJSON *root = cJSON_Parse(str);
     if (!root){ fprintf(stderr, "json analysing failed: %s\n", cJSON_GetErrorPtr()); return accs; }
 
-    if (!cJSON_IsArray(root)){
-        prinerr("root aint Array\n");
-        cJSON_Delete(root);
-        return accs;
-    }
+    if (!cJSON_IsArray(root)){ prinerr("root aint Array\n"); cJSON_Delete(root); return accs; }
+
     int size = cJSON_GetArraySize(root);
     if (size <= 0){ cJSON_Delete(root); return accs; }
 
@@ -82,17 +82,25 @@ accList load_data(const char *str){
     int i = 0;
     cJSON *item = NULL;
     cJSON_ArrayForEach(item, root){
-        cJSON *id = getItem(item, "id");
-        cJSON *sort = getItem(item, "sort");
-        cJSON *amount = getItem(item, "amount");
-        cJSON *mark = getItem(item, "mark");
-        cJSON *date = getItem(item, "date");
+        cJSON *id = getItem(item, "id"),
+              *sort = getItem(item, "sort"),
+              *amount = getItem(item, "amount"),
+              *mark = getItem(item, "mark"),
+              *date = getItem(item, "date");
 
         if (cJSON_IsNumber(id)) accs.account[i].id = id->valueint;
-        if (cJSON_IsString(sort)) snprintf(accs.account[i].sort, sizeof(accs.account[i].sort), "%s", sort->valuestring);
-        if (cJSON_IsString(amount)) snprintf(accs.account[i].amount, sizeof(accs.account[i].amount), "%s", amount->valuestring);
-        if (cJSON_IsString(mark)) snprintf(accs.account[i].mark, sizeof(accs.account[i].mark), "%s", mark->valuestring);
-        if (cJSON_IsString(date)) snprintf(accs.account[i].date, sizeof(accs.account[i].date), "%s", date->valuestring);
+        if (cJSON_IsString(sort))
+            snprintf(accs.account[i].sort, sizeof(accs.account[i].sort),
+                     "%s", sort->valuestring);
+        if (cJSON_IsString(amount))
+            snprintf(accs.account[i].amount, sizeof(accs.account[i].amount),
+                     "%s", amount->valuestring);
+        if (cJSON_IsString(mark))
+            snprintf(accs.account[i].mark, sizeof(accs.account[i].mark),
+                     "%s", mark->valuestring);
+        if (cJSON_IsString(date))
+            snprintf(accs.account[i].date, sizeof(accs.account[i].date),
+                     "%s", date->valuestring);
         i++;
     }
     cJSON_Delete(root);
@@ -100,7 +108,7 @@ accList load_data(const char *str){
 }
 // cJONS_print give [{
 // ...
-// }]
+// }] //dat s not what i want
 // format json from cJSON_PrintUnformatted(),
 static int pretty_print(FILE *fp, const char *s){
     if (fp == NULL || s == NULL) return -1;
@@ -118,14 +126,15 @@ static int pretty_print(FILE *fp, const char *s){
         switch (c) {
             case '"':
                 in_str = 1;
-                fputc(c, fp); break;
+                fputc(c, fp);
+                break;
             case '{': case '[':
                 fputc(c, fp);
                 if (p[1] != '}' && p[1] != ']'){
                     fputc('\n', fp);
                     indent += 4;
                     for (int i = 0; i < indent; i++) fputc(' ', fp);
-                } break;
+                }break;
             case '}': case ']':
                 if (p[-1] != '{' && p[-1] != '['){
                     fputc('\n', fp);
@@ -133,17 +142,20 @@ static int pretty_print(FILE *fp, const char *s){
                     if (indent < 0) indent = 0;
                     for (int i = 0; i < indent; i++) fputc(' ', fp);
                 }
-                fputc(c, fp); break;
+                fputc(c, fp);
+                break;
             case ',':
                 fputc(c, fp);
                 fputc('\n', fp);
-                for (int i = 0; i < indent; i++) fputc(' ', fp); break;
-
+                for (int i = 0; i < indent; i++) fputc(' ', fp);
+                break;
             case ':':
                 fputc(c, fp);
-                fputc(' ', fp); break;
-
-            default: if (!isspace((unsigned char)c)) fputc(c, fp); break;
+                fputc(' ', fp);
+                break;
+            default:
+                if (!isspace((unsigned char)c)) fputc(c, fp);
+                break;
         }
     }
     fputc('\n', fp);
@@ -203,8 +215,8 @@ static size_t fuck_lineBreak(char *str){
     if (str == NULL) return 0;
     
     size_t len = strlen(str);
-    while ((len> 0 && str[len - 1] == '\n') ||
-        (len > 0 && str[len - 1] == '\r')){
+    while ((len > 0 && str[len - 1] == '\n') ||
+           (len > 0 && str[len - 1] == '\r')){
         str[len - 1] = '\0';
         len--;
     }
@@ -241,43 +253,40 @@ void clearStdin(void){
     int c;
     while ((c = getchar()) != '\n' && c != EOF ){}
 }
-bool getInput(char *buf, size_t size){
-    if (fgets(buf, size, stdin) == NULL) {
-        if (feof(stdin)) exit(3247);
-        return false;
-    }
+int getInput(char *buf, size_t size){
+    if (buf == NULL || size == 0) return 1;
+    if (fgets(buf, size, stdin) == NULL) exit(1);
     if (strchr(buf, '\n') == NULL) clearStdin();
-    return true;
+    return 0;
 }
 
 
 // var opera
-bool validDate(const char *str){
-    if (strlen(str) != 10) return false;
+int validDate(const char *str){
+    if (strlen(str) != sizeof("1234-56-78") - 1) return 0;
     for (int i = 0; i < 10; i++){
         if (i == 4 || i == 7){
-            if (str[i] != '-')
-                return false;//xxxx-xx-xx
-        }else{//5th&8th must be^  ^ "-"
-            if (str[i] < '0' || str[i] > '9')
-                return false;}
+            if (str[i] != '-') return 0;//xxxx-xx-xx
+                         //5th&8th must be"-"^  ^
+        }else if (str[i] < '0' || str[i] > '9') return 0;
     }
 
     unsigned short int year, month, day;
-    if (sscanf(str, "%hu-%hu-%hu",&year, &month, &day) != 3) return false;
-    if (month < 1 || month > 12) return false;
+    if (sscanf(str, "%hu-%hu-%hu",&year, &month, &day) != 3) return 0;
+    if (month < 1 || month > 12) return 0;
     unsigned short int days[] = {0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-    if ((year % 4 == 0 && year %100 != 0) || (year %400 == 0)){
-        days[2] = 29;
-    }
-    if (day < 1 || day > days[month]) return false;
-    return true;
+    if (isleap(year)) days[2] = 29;
+    if (day < 1 || day > days[month]) return 0;
+    return 1;
 }
 
 void getToday(char *buf){
     time_t t = time(NULL);
     struct tm *localDate_text = localtime(&t);
-    strftime(buf, 11, "%Y-%m-%d", localDate_text);
+    if (!localDate_text || t == (time_t)-1){
+        prinerr("getToday failed\n"); exit(1); }
+    strftime(buf, sizeof("1234-56-78"),
+             "%Y-%m-%d", localDate_text);
 }
 
 int formatAmount(char *buf, size_t size){
@@ -308,27 +317,24 @@ int formatAmount(char *buf, size_t size){
         if ( *c != '\0') return 1;
     }
     char *w = (int_start + int_len);
-    *w++ = '.';
-    *w++ = d1;
-    *w++ = d2;
-    *w++ = '\0';
+    *w++ = '.'; *w++ = d1; *w++ = d2; *w++ = '\0';
     return 0;
 }
 
-bool validAmount(const char *str){
-    if (str == NULL || *str == '\0') return false;
-    
+int validAmount(const char *str){
+    if (str == NULL || *str == '\0') return 0;
+
     const char *c = str;
     if (*c == '-') c++;
-    if (!isdigit((unsigned char)*c)) return false;//小数点前至少一位
-    do{ c++; } while(isdigit((unsigned char)*c));
+    if (!isdigit((unsigned char)*c)) return 0;//小数点前至少一位
+    do{ c++; }while (isdigit((unsigned char)*c));
     if (*c == '.'){
         c++;
         int d = 0;
         while (isdigit((unsigned char)*c)){ c++; d++; }
-        if (d > 2) return false;
+        if (d > 2) return 0;
     }
-    return true;
+    return 1;
 }
 
 //我忘了这个函数何意味
@@ -340,7 +346,7 @@ bool validAmount(const char *str){
 void mait(char **str, const char *src){
     char *s = malloc(strlen(src) + 1);
     if (s == NULL){//may use perror? //yep
-        perror("malloc failed.\n");
+        perror("malloc failed.");
         exit(69);
     }
     strcpy(s, src);
@@ -348,26 +354,25 @@ void mait(char **str, const char *src){
     *str = s;
 }
 
-// in_
+// in_sort
 //t在key则value，在value则value，二者皆true
-const char *in_sort(
-        char *str,
+const char *in_sort(char *str,
         const char * const dict_key[],
         const char * const dict_value[]){
-    for (int i = 0; dict_key[i] != NULL; i++){
+    for (int i = 0; dict_key[i] != NULL; i++)
         if (strcmp(str, dict_key[i]) == 0) return dict_value[i];
-    }
-    for (int i = 0; dict_value[i] != NULL; i++){
+
+    for (int i = 0; dict_value[i] != NULL; i++)
         if (strcmp(str, dict_value[i]) == 0) return dict_value[i];
-    }
     //not in
     return NULL;
 }
 
-bool in_iQuit(const char *buf){
-    const char * const iQuit[] = {"0", "q", "Q", "quit", "Quit", "退出", "合账", NULL}; 
-    for (int i = 0; iQuit[i] != NULL; i++){
-        if (strcmp(buf, iQuit[i]) == 0) return true;
-    }
-    return false;
+int in_iQuit(const char *buf){
+    const char * const iQuit[] = {
+        "0", "q", "Q", "quit", "Quit",
+        "退出", "合账", NULL}; 
+    for (int i = 0; iQuit[i] != NULL; i++)
+        if (strcmp(buf, iQuit[i]) == 0) return 1;
+    return 0;
 }

@@ -3,8 +3,6 @@
 #ifndef UTILS_H
 #define UTILS_H
 
-#include <stddef.h>
-#include <stdbool.h>
 #include "../thirdparty/cJSON.h"
 
 typedef struct{
@@ -20,8 +18,6 @@ typedef struct {
     int len;
 } accList;
 
-#define getItem(obj, key) cJSON_GetObjectItemCaseSensitive((obj), (key))
-
 // io
 void prinerr(const char *__format);
 void printr(const char *__format, int times);
@@ -36,21 +32,20 @@ int save_data(const char *path, cJSON *root);
 cJSON *comp_account(const accList *accs);
 size_t inputClean(char *str);
 void clearStdin(void);
-bool getInput(char *buf, size_t size);
+int getInput(char *buf, size_t size);
 
 // var opera
-bool validDate(const char *str);
+int validDate(const char *str);
 void getToday(char *buf);
 int formatAmount(char *buf, size_t size);
-bool validAmount(const char *str);
+int validAmount(const char *str);
 
 // others
 void mait(char **str, const char *src);
-const char *in_sort(
-        char *str,
+const char *in_sort(char *str,
         const char * const dict_key[],
         const char * const dict_value[]
         );
-bool in_iQuit(const char *buf);
+int in_iQuit(const char *buf);
 
 #endif // UTILS_H
